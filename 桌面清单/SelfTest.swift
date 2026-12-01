@@ -264,6 +264,16 @@ struct DeskFlowSelfTest {
         precondition(store.tasks[0].title == "① 3. 会议")
         precondition(TaskPlanner.titleWithoutNumber(store.tasks[0].title) == "3. 会议")
 
+        // Completing a late long task must not push other tasks past midnight into the next day.
+        var overflowDayTasks = [
+            timed("长任务一", at(day, 10), 6),
+            timed("长任务二", at(day, 18), 6),
+            timed("长任务三", at(day, 23), 8)
+        ]
+        overflowDayTasks[2].isCompleted = true
+        TaskPlanner.reorderCompletion(&overflowDayTasks, on: day)
+        precondition(overflowDayTasks.allSatisfy { Calendar.current.isDate($0.dueDate, inSameDayAs: day) })
+
         let nextDay = calendar.date(byAdding: .day, value: 1, to: Date().startOfDay)!
         let beforeCutoff = calendar.date(bySettingHour: 0, minute: 59, second: 0, of: nextDay)!
         let cutoff = calendar.date(bySettingHour: 1, minute: 0, second: 0, of: nextDay)!

@@ -13,6 +13,7 @@ final class AppStore: ObservableObject {
     @Published private(set) var focusRecords: [FocusRecord] = []
     @Published private(set) var pendingCalendarDeletions: [PendingCalendarDeletion] = []
     @Published private(set) var pendingReminderDeletions: [PendingReminderDeletion] = []
+    @Published private(set) var dataLoadError: String?
 
     @Published var selectedDate: Date = Date().startOfDay
     @Published var selectedTab: AppTab = .tasks
@@ -29,6 +30,14 @@ final class AppStore: ObservableObject {
     private var timerEndDate: Date?
     private var sessionStartedAt: Date?
     private var persistenceBlockedByDecodeFailure = false
+
+    private var persistenceBlockedError: NSError {
+        NSError(
+            domain: "DeskFlow.Persistence",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "现有数据文件读取失败，为防止覆盖原数据已锁定保存。请先打开数据目录检查 data.json。"]
+        )
+    }
 
     private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -137,7 +146,7 @@ final class AppStore: ObservableObject {
     }
 
     func moveUnfinished(on day: Date) throws -> DateInterval? {
-        guard !persistenceBlockedByDecodeFailure else { throw CocoaError(.fileWriteUnknown) }
+        guard !persistenceBlockedByDecodeFailure else { throw persistenceBlockedError }
         let moving = tasks(on: day).filter { !$0.isCompleted }
         guard !moving.isEmpty else { return nil }
         let ids = Set(moving.map(\.id))
@@ -156,7 +165,7 @@ final class AppStore: ObservableObject {
     }
 
     func moveHistoricalTasks(on day: Date, now: Date = Date()) throws -> DateInterval? {
-        guard !persistenceBlockedByDecodeFailure else { throw CocoaError(.fileWriteUnknown) }
+        guard !persistenceBlockedByDecodeFailure else { throw persistenceBlockedError }
         let moving = tasks(on: day).filter { !$0.isCompleted }
         guard !moving.isEmpty else { return nil }
         let ids = Set(moving.map(\.id))
@@ -185,7 +194,7 @@ final class AppStore: ObservableObject {
     }
 
     func moveHistoricalReminders(on day: Date, to destination: Date, now: Date = Date()) throws -> Set<UUID> {
-        guard !persistenceBlockedByDecodeFailure else { throw CocoaError(.fileWriteUnknown) }
+        guard !persistenceBlockedByDecodeFailure else { throw persistenceBlockedError }
         let ids = Set(reminderItems(on: day).filter { !$0.isCompleted }.map(\.id))
         guard !ids.isEmpty else { return ids }
         var snapshot = currentPersistedData()
@@ -491,7 +500,7 @@ final class AppStore: ObservableObject {
 
     @discardableResult
     func importChecklistData(_ data: Data, selection: ChecklistBackupKind? = nil) throws -> (tasks: Int, reminders: Int, skipped: Int) {
-        guard !persistenceBlockedByDecodeFailure else { throw CocoaError(.fileWriteUnknown) }
+        guard !persistenceBlockedByDecodeFailure else { throw persistenceBlockedError }
         let backup = try ChecklistBackupReader.read(data)
         var taskIDs = Set(tasks.map(\.id)).union(pendingCalendarDeletions.filter { $0.kind == .task }.map(\.taskID))
         var reminderIDs = Set(reminderItems.map(\.id)).union(pendingReminderDeletions.map(\.taskID))
@@ -625,6 +634,7 @@ final class AppStore: ObservableObject {
         } catch {
             if (error as NSError).code != NSFileReadNoSuchFileError {
                 persistenceBlockedByDecodeFailure = true
+                dataLoadError = "数据文件 data.json 读取失败，已锁定写入以保护原数据：\(error.localizedDescription)"
                 NSLog("DeskFlow data load failed: %@", error.localizedDescription)
             }
         }

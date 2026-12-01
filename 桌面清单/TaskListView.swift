@@ -1274,8 +1274,9 @@ struct TaskEditorView: View {
                         draft.calendarDurationSeconds = nil
                     }
                     draft.completedAt = draft.isCompleted ? (draft.completedAt ?? Date()) : nil
+                    let trimmedTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
                     // Preserve typed leading numbers as part of the task name.
-                    draft.title = "① " + draft.title
+                    draft.title = "① " + trimmedTitle
                     store.updateTask(draft)
                     dismiss()
                 }

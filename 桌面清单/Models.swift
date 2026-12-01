@@ -776,11 +776,17 @@ enum TaskPlanner {
         let last = slots.indices.last(where: { slots[$0] != order[$0] })!
         let times = slots.map { tasks[$0].dueDate }
         var cursor = times[first]
+        var updates: [(index: Int, start: Date)] = []
         for position in first..<order.count {
             let index = order[position]
             let start = TaskScheduleDefaults.outsideLunch(position <= last ? cursor : max(times[position], cursor))
-            setStart(&tasks[index], start)
-            cursor = end(tasks[index])
+            // Keep reordered tasks on the same day instead of silently spilling past midnight.
+            guard start.startOfDay == day.startOfDay else { return }
+            updates.append((index, start))
+            cursor = TaskScheduleDefaults.endDate(start: start, duration: tasks[index].calendarDurationSeconds ?? TaskScheduleDefaults.durationSeconds)
+        }
+        for update in updates {
+            setStart(&tasks[update.index], update.start)
         }
     }
 }

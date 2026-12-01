@@ -12,7 +12,7 @@ hooks:
     - matcher: "Write|Edit|Bash|Read|Glob|Grep"
       hooks:
         - type: command
-          command: "if [ -f task_plan.md ]; then echo '---BEGIN PLAN DATA---'; cat task_plan.md 2>/dev/null | head -30; echo '---END PLAN DATA---'; fi"
+          command: "if [ -f task_plan.md ]; then echo '===BEGIN PLAN DATA==='; cat task_plan.md 2>/dev/null | head -30; echo '===END PLAN DATA==='; fi"
   PostToolUse:
     - matcher: "Write|Edit"
       hooks:

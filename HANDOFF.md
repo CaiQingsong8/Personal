@@ -1,44 +1,32 @@
 # 桌面清单项目交接
 
-> 最后更新：2026-10-26 15:12 CST
-> 交接状态：1.6.1 build 18 已安装并启动；v1.6.1 标签已推送；GitHub Release 附件、窗口交互与真实 EventKit 验证待完成
+> 最后更新：2026-12-01 08:53 CST
+> 交接状态：ready（已完成 1.6.13 基线核对与文档对齐，待继续开发新功能）
 
 ## 仓库定位
 
 - 代码仓库：`CaiQingsong8/Personal`
-- 分支：`codex/deskflow-calendar-sync`
-- 功能提交：`47f546a`
-- 交接提交：`a638d2f`
-- 推送后远端核对提交：`99c3d17`
-- 标签：`v1.6.1`（已推送）
-- 项目目录：`DeskFlow-dev/桌面清单`
-- 版本：1.6.1（build 18），最低 macOS 13.0，Universal 2
+- 当前分支：`codex/deskflow-calendar-sync`（与 `origin/main` 同指 `141dfda`）
+- 基线提交：`141dfda`（`DeskFlow 1.6.13 编辑任务隐藏序号`）
+- 标签：`v1.6.13`（已推送；历史标签 `v1.6.0`–`v1.6.12` 保留）
+- 项目目录：`桌面清单`（在 `/Users/apple/Aohua/DeskFlow-dev/桌面清单`）
+- 版本：`1.6.13`（build `31`），最低 macOS 13.0，Universal 2
 - 详细交接：[`桌面清单/HANDOFF.md`](桌面清单/HANDOFF.md)
 
-## 已完成
+## 当前状态与已验证基线
 
-- 任务与事项拥有分开的创建入口和存储/同步路径；本地任务不写入 Mac 日历或 Mac 事项。
-- 月历底部改为“任务、事项、专注”三个显示控制。节假日和节气常显；任务控制本地任务与普通 Mac 日历日程，事项只控制事项图层。
-- 后续新任务从同一天最近一条有具体时间的任务结束时刻接续，第一条仍按整点/半点排期，默认 2 小时。
-- 日历与事项授权状态在应用激活时刷新；只读目标可导入，写回仅对可编辑目标启用。
-- 1.6.1 / build 18 已构建、安装并请求启动 `/Applications/桌面清单.app`；LaunchServices 返回成功且系统服务列表存在 DeskFlow 进程。System Events 返回 `-10827`，窗口可见和交互仍未确认。未触碰用户数据目录。
-- 日历语义测试、自测（`tasks=2 reminders=1 focusRecords=1`，确认事项创建独立）、macOS 13 Universal 2 构建、签名与 ZIP 校验通过。
+- 本机安装版本 `/Applications/桌面清单.app` 已核对为 `1.6.13`（build `31`）；最新工作区已完成安全加固构建（`data.json` 解码失败锁定提示、`reorderCompletion` 跨午夜保护、`TaskEditorView` 标题去空白及菜单文案修正），待需要时可更新安装到 `/Applications/桌面清单.app`。
+- 隔离测试 `SelfTest.swift`、`tests/CalendarSemanticsTests.swift`、`tests/TaskLunchMigrationTests.swift` 已在临时数据目录通过，未触碰真实用户数据。
+- 详细功能清单与近期迭代记录见 [`桌面清单/HANDOFF.md`](桌面清单/HANDOFF.md) 与 [`桌面清单/桌面清单-使用说明.md`](桌面清单/桌面清单-使用说明.md)。
 
-## 未完成与限制
+## 外部依赖与未验证项
 
-- GitHub `main` 与功能分支已推送并核对到 `99c3d17`；`v1.6.1` 标签已推送，`v1.6.0` 历史标签保留。
-- GitHub Release 和 ZIP 附件仍未创建。当前主机的 GitHub CLI 凭据无效，Chrome 发布页自动化连续超时；这不代表用户网页会话未登录。
-- System Events 复查返回 `-10827`；尚不能确认 GUI 窗口已显示并可交互。
-- 用户 iCloud/EventKit 真实同步与配偶 macOS 13 电脑实测待完成。
-
-## 下一步
-
-1. 使用可用的 GitHub Release 会话上传 `DeskFlow-1.6.1-macOS13-Universal.zip`，核对资产和发布页。
-2. 在用户图形会话确认应用窗口、授权状态与同步列表。
-3. 在真实 iCloud/EventKit 账户与 macOS 13 电脑验证互传和只读列表行为。
+- 真实 iCloud / EventKit 授权弹窗、Mac 日历互传、Mac 提醒事项双向同步与删除传播。
+- 本地定时事项与番茄钟真实系统通知、凌晨 `01:00` 自动切回今日及睡眠唤醒补切。
+- 配偶 macOS 13 实机安装与旧版提醒事项授权链路实测。
 
 ## 重要约束
 
-- 保留既有 Git 时间线与 `v1.6.0` 标签；不覆盖远端历史。
-- 真实数据位于 `~/Library/Application Support/DeskFlow`，升级时不得删除。
-- 日历日程与事项保持独立模型、同步服务、标识与删除队列。
+- 保留既有 Git 时间线与历史标签，不覆盖远端历史。
+- 真实数据位于 `~/Library/Application Support/DeskFlow`，升级或测试时不得删除；自动化测试必须通过 `DESKFLOW_DATA_DIR` 指向临时目录。
+- Mac 日历日程、本地清单任务（单向同步日历）与提醒事项（双向同步提醒列表）保持独立模型、同步服务、标识与删除队列。

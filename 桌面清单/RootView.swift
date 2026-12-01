@@ -10,6 +10,25 @@ struct RootView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let loadError = store.dataLoadError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(loadError)
+                        .font(.caption)
+                        .lineLimit(2)
+                    Spacer(minLength: 4)
+                    Button("打开目录") {
+                        try? FileManager.default.createDirectory(at: store.dataDirectory, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(store.dataDirectory)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Color.orange.opacity(0.12))
+            }
             Divider().opacity(0.55)
             Group {
                 switch store.selectedTab {
@@ -181,7 +200,7 @@ struct DataMenuView: View {
             Divider()
             Label("Mac 日历显示与同步", systemImage: "calendar.badge.arrowtriangle.2.circlepath")
                 .font(.subheadline.weight(.medium))
-            Text("请在月历页选择日历并执行导入或同步。这里只互传 Mac 日历日程；本地清单任务与日程保持独立。")
+            Text("请在“今日 → 任务”下方选择日历并执行日程导入/回写或清单任务同步；本地任务、日程与提醒事项保持独立。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

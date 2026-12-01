@@ -1,5 +1,51 @@
 # 桌面清单项目交接
 
+> 最后更新：2026-12-01 08:53 CST
+> 交接状态：ready
+
+## 仓库定位
+
+- 代码仓库：`CaiQingsong8/Personal`
+- 代码分支：`codex/deskflow-calendar-sync`（与 `origin/main` 同指 `141dfda`）
+- 代码提交：`141dfda`（`DeskFlow 1.6.13 编辑任务隐藏序号`，标签 `v1.6.13`）
+- 项目目录：`桌面清单`（本地路径 `/Users/apple/Aohua/DeskFlow-dev/桌面清单`）
+- HANDOFF 路径：`桌面清单/HANDOFF.md`
+- 应用版本：`1.6.13`（build `31`），最低 macOS 13.0，Universal 2
+
+## 协作记忆
+
+- 记忆仓库：`CaiQingsong8/obsidian`（当前工作区沙盒未挂载本地 Obsidian 仓库，仅代码仓库完成同步核对）
+- 记忆分支：`main`
+- 说明：继续开发前如需读取历史项目笔记，请在有 Obsidian 仓库访问权限的环境中同步检查。
+
+## 已完成
+
+- [x] `1.6.13`（build `31`）核心功能与隔离测试已核对通过，完成交接基线文档对齐与 3 项安全加固（`data.json` 解码失败横幅与可读错误、`TaskPlanner.reorderCompletion` 跨午夜保护、`TaskEditorView` 标题去空白）。
+- [x] 本机 `/Applications/桌面清单.app` 已确认运行版本为 `1.6.13`（build `31`）；最新构建产物 `桌面清单/build/桌面清单.app` 已通过 Universal 2 构建与 `codesign` 校验。
+- [x] 对齐顶层 `HANDOFF.md`、`桌面清单/README.md` 与菜单过时文案。
+
+## 未完成
+
+- [ ] 等待用户明确下一阶段新需求后进入开发实现（当前工作区已提交并推送至 `codex/deskflow-calendar-sync` 与 `origin/main`）。
+- [ ] `v1.6.8`–`v1.6.13` GitHub Release 页面与安装包附件发布状态尚未在本机核验（如需对外发版可补建）。
+
+## 阻塞
+
+- 无代码编译阻断；真实 EventKit / iCloud 联调与 macOS 13 实机测试受限于当前无图形交互/旧系统实机环境，需用户协助实测。
+
+## 验证状态
+
+- 静态与构建检查：`./build.sh` Universal 2（`x86_64 arm64`，macOS 13.0+）构建、`codesign --verify --deep --strict` 与 `lipo -archs` 校验通过（`iconutil` 沿用已有 `AppIcon-fallback.icns`）。
+- 单元与回归检查：`SelfTest.swift`、`tests/CalendarSemanticsTests.swift`、`tests/TaskLunchMigrationTests.swift` 在 `RootView.swift` 最终修改后于隔离临时目录实测全部通过（`SELF_TEST_OK`、`CALENDAR_SEMANTICS_TESTS_OK`、`TASK_LUNCH_MIGRATION_OK`）。
+- 真实环境实测：EventKit 权限与同步、系统通知、凌晨 `01:00` 跨夜切换、macOS 13 实机均尚未实测。
+
+## 外部状态
+
+- 用户真实数据目录：`~/Library/Application Support/DeskFlow/data.json`（禁止在开发/测试中删改）。
+- 安装包目录：`桌面清单/build/`（含 `v1.6.3`–`v1.6.13` 构建 ZIP，已由 `.gitignore` 忽略）。
+
+## 历史版本记录
+
 ## 2026-11-26：1.6.13 任务编辑隐藏序号
 
 - 编辑任务时名称字段只显示任务内容，保存后仍按时间生成动态序号。任务名称自身开头的数字保留。

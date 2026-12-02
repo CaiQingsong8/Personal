@@ -423,6 +423,7 @@ private struct ReminderTodayView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var reminderSync: ReminderSyncService
+    @EnvironmentObject private var googleTasksSync: GoogleTasksWebhookService
     @State private var newTitle = ""
     @State private var reminderTimeEnabled = false
     @State private var reminderTime = Date()
@@ -682,7 +683,12 @@ private struct ReminderTodayView: View {
             sync.addButton(withTitle: "同步事项")
             sync.addButton(withTitle: "仅保存在清单")
             if sync.runModal() == .alertFirstButtonReturn {
-                Task { await reminderSync.syncToReminders(from: store, itemIDs: ids) }
+                Task {
+                    await reminderSync.syncToReminders(from: store, itemIDs: ids)
+                    if googleTasksSync.isConfigured && googleTasksSync.syncWithReminders {
+                        await googleTasksSync.syncReminders(from: store, itemIDs: ids)
+                    }
+                }
             }
         } catch { NSAlert(error: error).runModal() }
     }

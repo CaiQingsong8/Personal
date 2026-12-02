@@ -287,6 +287,40 @@ struct DeskFlowSelfTest {
         store.refreshDayIfNeeded(now: cutoff.addingTimeInterval(60))
         precondition(store.selectedDate == day.startOfDay && store.todaySection == .reminders)
 
+        let syncedReminder = ReminderItem(
+            title: "Google Tasks 对账",
+            notes: "核对银行回单",
+            dueDate: at(day, 14, 30),
+            isCompleted: false,
+            hasSpecificTime: true
+        )
+        let doneSyncedReminder = ReminderItem(
+            title: "已勾事项",
+            dueDate: day,
+            isCompleted: true,
+            completedAt: at(day, 16, 0),
+            hasSpecificTime: false
+        )
+        store.applyReminderItems([syncedReminder, doneSyncedReminder])
+        store.markReminderGoogleTasksSynced(ids: [syncedReminder.id, doneSyncedReminder.id], deletedIDs: [], at: day)
+        precondition(store.reminderItems.allSatisfy { $0.googleTaskSyncedAt == day })
+
+        let payload = GoogleTasksWebhookService.makeSyncPayload(
+            items: store.reminderItems,
+            deletedIDs: store.pendingGoogleTaskDeletions,
+            secret: "sec",
+            taskListName: "桌面清单",
+            now: day
+        )
+        precondition(payload.items.count == 2)
+        precondition(payload.items[0].dueDay == "2026-10-22" && payload.items[0].timeText == "14:30")
+        precondition(payload.items[1].isCompleted && payload.items[1].timeText.isEmpty)
+
+        store.deleteReminderItem(syncedReminder)
+        precondition(store.pendingGoogleTaskDeletions == [syncedReminder.id])
+        store.markReminderGoogleTasksSynced(ids: [], deletedIDs: [syncedReminder.id], at: day)
+        precondition(store.pendingGoogleTaskDeletions.isEmpty)
+
         print("SELF_TEST_OK tasks=\(persisted.tasks.count) reminders=\(persisted.reminderItems.count) focusRecords=\(persisted.focusRecords.count) data=\(store.dataFile.path)")
     }
 }

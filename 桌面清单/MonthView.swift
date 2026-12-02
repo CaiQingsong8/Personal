@@ -330,6 +330,7 @@ struct CalendarSyncPanel: View {
 struct ReminderSyncPanel: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var reminderSync: ReminderSyncService
+    @EnvironmentObject private var googleTasksSync: GoogleTasksWebhookService
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -394,14 +395,19 @@ struct ReminderSyncPanel: View {
                     .disabled(reminderSync.isWorking || !reminderSync.hasSelectedList)
 
                     Button {
-                        Task { await reminderSync.syncToReminders(from: store) }
+                        Task {
+                            await reminderSync.syncToReminders(from: store)
+                            if googleTasksSync.isConfigured && googleTasksSync.syncWithReminders {
+                                await googleTasksSync.syncReminders(from: store)
+                            }
+                        }
                     } label: {
                         Label("同步到事项", systemImage: "arrow.triangle.2.circlepath")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-                    .disabled(reminderSync.isWorking || !reminderSync.canWriteToSelectedList)
+                    .disabled(reminderSync.isWorking || googleTasksSync.isSyncing || !reminderSync.canWriteToSelectedList)
                 }
             } else {
                 HStack(spacing: 8) {
@@ -427,6 +433,14 @@ struct ReminderSyncPanel: View {
                         .controlSize(.small)
                         .disabled(reminderSync.isWorking)
                     }
+                    if googleTasksSync.isConfigured {
+                        Button("同步 Google Tasks") {
+                            Task { await googleTasksSync.syncReminders(from: store) }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(googleTasksSync.isSyncing)
+                    }
                 }
             }
 
@@ -446,6 +460,22 @@ struct ReminderSyncPanel: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
+            }
+
+            if googleTasksSync.isConfigured {
+                HStack(spacing: 5) {
+                    if googleTasksSync.isSyncing { ProgressView().controlSize(.mini) }
+                    Image(systemName: "checkmark.circle.badge.questionmark")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.blue)
+                    Text(googleTasksSync.statusMessage.isEmpty
+                         ? "Google Tasks 已启用，点“同步到事项”将联动同步"
+                         : googleTasksSync.statusMessage)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .padding(.horizontal, 9)

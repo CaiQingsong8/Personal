@@ -80,13 +80,14 @@ struct ReminderItem: Identifiable, Codable, Hashable {
     var reminderCalendarItemExternalIdentifier: String?
     var reminderListIdentifier: String?
     var reminderSyncedAt: Date?
+    var googleTaskSyncedAt: Date?
     var localUpdatedAt: Date?
 
     init(id: UUID = UUID(), title: String, notes: String = "", dueDate: Date,
          isCompleted: Bool = false, createdAt: Date = Date(), completedAt: Date? = nil,
          hasSpecificTime: Bool? = nil, reminderCalendarItemIdentifier: String? = nil,
          reminderCalendarItemExternalIdentifier: String? = nil, reminderListIdentifier: String? = nil,
-         reminderSyncedAt: Date? = nil, localUpdatedAt: Date? = nil) {
+         reminderSyncedAt: Date? = nil, googleTaskSyncedAt: Date? = nil, localUpdatedAt: Date? = nil) {
         self.id = id
         self.title = title
         self.notes = notes
@@ -99,6 +100,7 @@ struct ReminderItem: Identifiable, Codable, Hashable {
         self.reminderCalendarItemExternalIdentifier = reminderCalendarItemExternalIdentifier
         self.reminderListIdentifier = reminderListIdentifier
         self.reminderSyncedAt = reminderSyncedAt
+        self.googleTaskSyncedAt = googleTaskSyncedAt
         self.localUpdatedAt = localUpdatedAt
     }
 
@@ -373,12 +375,14 @@ struct PersistedData: Codable {
     var timer: TimerSnapshot?
     var pendingCalendarDeletions: [PendingCalendarDeletion] = []
     var pendingReminderDeletions: [PendingReminderDeletion] = []
+    var pendingGoogleTaskDeletions: [UUID] = []
     var didMigrateLegacyRecords = false
 
     init(tasks: [TodoItem] = [], calendarSchedules: [CalendarSchedule] = [], reminderItems: [ReminderItem] = [],
          focusRecords: [FocusRecord] = [], timer: TimerSnapshot? = nil,
          pendingCalendarDeletions: [PendingCalendarDeletion] = [],
-         pendingReminderDeletions: [PendingReminderDeletion] = []) {
+         pendingReminderDeletions: [PendingReminderDeletion] = [],
+         pendingGoogleTaskDeletions: [UUID] = []) {
         self.schemaVersion = 2
         self.tasks = tasks
         self.calendarSchedules = calendarSchedules
@@ -387,12 +391,13 @@ struct PersistedData: Codable {
         self.timer = timer
         self.pendingCalendarDeletions = pendingCalendarDeletions
         self.pendingReminderDeletions = pendingReminderDeletions
+        self.pendingGoogleTaskDeletions = pendingGoogleTaskDeletions
         self.didMigrateLegacyRecords = false
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, tasks, calendarSchedules, reminderItems, focusRecords, timer
-        case pendingCalendarDeletions, pendingReminderDeletions
+        case pendingCalendarDeletions, pendingReminderDeletions, pendingGoogleTaskDeletions
     }
 
     init(from decoder: Decoder) throws {
@@ -427,6 +432,7 @@ struct PersistedData: Codable {
         timer = try values.decodeIfPresent(TimerSnapshot.self, forKey: .timer)
         pendingCalendarDeletions = try values.decodeIfPresent([PendingCalendarDeletion].self, forKey: .pendingCalendarDeletions) ?? []
         pendingReminderDeletions = try values.decodeIfPresent([PendingReminderDeletion].self, forKey: .pendingReminderDeletions) ?? []
+        pendingGoogleTaskDeletions = try values.decodeIfPresent([UUID].self, forKey: .pendingGoogleTaskDeletions) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -439,6 +445,9 @@ struct PersistedData: Codable {
         try values.encodeIfPresent(timer, forKey: .timer)
         try values.encode(pendingCalendarDeletions, forKey: .pendingCalendarDeletions)
         try values.encode(pendingReminderDeletions, forKey: .pendingReminderDeletions)
+        if !pendingGoogleTaskDeletions.isEmpty {
+            try values.encode(pendingGoogleTaskDeletions, forKey: .pendingGoogleTaskDeletions)
+        }
     }
 }
 

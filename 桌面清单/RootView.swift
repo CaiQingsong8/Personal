@@ -142,71 +142,121 @@ struct HeaderButtonStyle: ButtonStyle {
 struct DataMenuView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var calendarSync: CalendarSyncService
+    @EnvironmentObject private var googleTasksSync: GoogleTasksWebhookService
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("清单名称")
-                .font(.headline)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("清单名称")
+                    .font(.headline)
 
-            TextField("名字", text: $calendarSync.scheduleOwnerName)
-                .textFieldStyle(.roundedBorder)
+                TextField("名字", text: $calendarSync.scheduleOwnerName)
+                    .textFieldStyle(.roundedBorder)
 
-            Text("当前显示：\(calendarSync.scheduleCalendarName)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                Text("当前显示：\(calendarSync.scheduleCalendarName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
-            Divider()
+                Divider()
 
-            Text("本地数据")
-                .font(.headline)
-            Text("所有内容只保存在这台 Mac 上。建议偶尔导出 JSON 备份。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                Text("Google Tasks 联动（同步事项）")
+                    .font(.headline)
+                Text("填好 Google Apps Script 的 /exec 链接后，点“同步到事项”会顺带将事项写入 Google Tasks。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("导出").frame(width: 36, alignment: .leading)
-                    Button("全部") { store.exportJSON() }
-                    Button("任务") { store.exportChecklistJSON(.tasks) }
-                    Button("事项") { store.exportChecklistJSON(.reminders) }
+                TextField("Apps Script URL（https://script.google.com/.../exec）", text: $googleTasksSync.webhookURLString)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption)
+
+                HStack(spacing: 8) {
+                    TextField("口令（可选）", text: $googleTasksSync.webhookSecret)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption)
+                    TextField("列表名（空=默认）", text: $googleTasksSync.taskListName)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption)
                 }
-                HStack {
-                    Text("导入").frame(width: 36, alignment: .leading)
-                    Button("全部") { store.importChecklistJSON() }
-                    Button("任务") { store.importChecklistJSON(.tasks) }
-                    Button("事项") { store.importChecklistJSON(.reminders) }
+
+                Toggle("“同步到事项”时自动同步到 Google Tasks", isOn: $googleTasksSync.syncWithReminders)
+                    .font(.caption)
+
+                HStack(spacing: 8) {
+                    Button("复制云端脚本") { googleTasksSync.copyAppsScriptToPasteboard() }
+                    Button("测试连接") {
+                        Task { await googleTasksSync.testConnection() }
+                    }
+                    .disabled(!googleTasksSync.isConfigured || googleTasksSync.isSyncing)
+                    Button("立即同步") {
+                        Task { await googleTasksSync.syncReminders(from: store) }
+                    }
+                    .disabled(!googleTasksSync.isConfigured || googleTasksSync.isSyncing)
                 }
-            }
-            .buttonStyle(.bordered)
-            .font(.callout)
-            Text("JSON 备份仅导入任务和事项，不会自动同步到 Mac。")
-                .font(.caption2).foregroundStyle(.secondary)
-            Button("导出任务表（CSV）") { store.exportCSV() }
-                .buttonStyle(.link)
-            Button("打开数据目录") {
-                try? FileManager.default.createDirectory(at: store.dataDirectory, withIntermediateDirectories: true)
-                NSWorkspace.shared.open(store.dataDirectory)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.accentColor)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
 
-            Text(store.dataFile.path)
-                .font(.system(size: 9, design: .monospaced))
-                .foregroundStyle(.tertiary)
-                .textSelection(.enabled)
-                .frame(maxWidth: 270, alignment: .leading)
+                if !googleTasksSync.statusMessage.isEmpty {
+                    Text(googleTasksSync.statusMessage)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
-            Divider()
-            Label("Mac 日历显示与同步", systemImage: "calendar.badge.arrowtriangle.2.circlepath")
-                .font(.subheadline.weight(.medium))
-            Text("请在“今日 → 任务”下方选择日历并执行日程导入/回写或清单任务同步；本地任务、日程与提醒事项保持独立。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                Divider()
+
+                Text("本地数据")
+                    .font(.headline)
+                Text("所有内容只保存在这台 Mac 上。建议偶尔导出 JSON 备份。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("导出").frame(width: 36, alignment: .leading)
+                        Button("全部") { store.exportJSON() }
+                        Button("任务") { store.exportChecklistJSON(.tasks) }
+                        Button("事项") { store.exportChecklistJSON(.reminders) }
+                    }
+                    HStack {
+                        Text("导入").frame(width: 36, alignment: .leading)
+                        Button("全部") { store.importChecklistJSON() }
+                        Button("任务") { store.importChecklistJSON(.tasks) }
+                        Button("事项") { store.importChecklistJSON(.reminders) }
+                    }
+                }
+                .buttonStyle(.bordered)
+                .font(.callout)
+                Text("JSON 备份仅导入任务和事项，不会自动同步到 Mac。")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Button("导出任务表（CSV）") { store.exportCSV() }
+                    .buttonStyle(.link)
+                Button("打开数据目录") {
+                    try? FileManager.default.createDirectory(at: store.dataDirectory, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(store.dataDirectory)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+
+                Text(store.dataFile.path)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: 290, alignment: .leading)
+
+                Divider()
+                Label("Mac 日历显示与同步", systemImage: "calendar.badge.arrowtriangle.2.circlepath")
+                    .font(.subheadline.weight(.medium))
+                Text("请在“今日 → 任务”下方选择日历并执行日程导入/回写或清单任务同步；本地任务、日程与提醒事项保持独立。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
         }
-        .padding(16)
-        .frame(width: 350)
+        .frame(width: 360)
+        .frame(maxHeight: 560)
         .onAppear { calendarSync.refreshCalendars() }
     }
 }

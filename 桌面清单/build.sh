@@ -20,6 +20,7 @@ SOURCES=(
   "$SCRIPT_DIR/AppStore.swift"
   "$SCRIPT_DIR/CalendarSyncService.swift"
   "$SCRIPT_DIR/ReminderSyncService.swift"
+  "$SCRIPT_DIR/GoogleTasksWebhookService.swift"
   "$SCRIPT_DIR/RootView.swift"
   "$SCRIPT_DIR/TaskListView.swift"
   "$SCRIPT_DIR/MonthView.swift"

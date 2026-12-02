@@ -102,6 +102,7 @@ struct DeskFlowApp: App {
     @StateObject private var windowManager = WindowManager.shared
     @StateObject private var calendarSync = CalendarSyncService.shared
     @StateObject private var reminderSync = ReminderSyncService.shared
+    @StateObject private var googleTasksSync = GoogleTasksWebhookService.shared
 
     var body: some Scene {
         WindowGroup {
@@ -110,6 +111,7 @@ struct DeskFlowApp: App {
                 .environmentObject(windowManager)
                 .environmentObject(calendarSync)
                 .environmentObject(reminderSync)
+                .environmentObject(googleTasksSync)
                 .frame(minWidth: 410, idealWidth: 430, maxWidth: 560,
                        minHeight: 620, idealHeight: 690, maxHeight: 900)
         }

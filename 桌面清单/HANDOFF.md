@@ -1,16 +1,15 @@
 # 桌面清单项目交接
 
-> 最后更新：2026-12-01 08:53 CST
+> 最后更新：2026-12-02 09:43 CST
 > 交接状态：ready
 
 ## 仓库定位
 
 - 代码仓库：`CaiQingsong8/Personal`
-- 代码分支：`codex/deskflow-calendar-sync`（与 `origin/main` 同指 `141dfda`）
-- 代码提交：`141dfda`（`DeskFlow 1.6.13 编辑任务隐藏序号`，标签 `v1.6.13`）
+- 代码分支：`codex/deskflow-calendar-sync`（与 `origin/main` 一致）
+- 基线版本：`1.6.14`（build `32`），最低 macOS 13.0，Universal 2
 - 项目目录：`桌面清单`（本地路径 `/Users/apple/Aohua/DeskFlow-dev/桌面清单`）
 - HANDOFF 路径：`桌面清单/HANDOFF.md`
-- 应用版本：`1.6.13`（build `31`），最低 macOS 13.0，Universal 2
 
 ## 协作记忆
 
@@ -45,6 +44,12 @@
 - 安装包目录：`桌面清单/build/`（含 `v1.6.3`–`v1.6.13` 构建 ZIP，已由 `.gitignore` 忽略）。
 
 ## 历史版本记录
+
+## 2026-12-02：1.6.14 事项同步联动 Google Tasks
+
+- 新增 `GoogleTasksWebhookService.swift`：支持配置个人 Google Apps Script Web App URL、可选口令及目标列表名，并内置一键复制完整 Apps Script 脚本与连接测试功能。
+- 在「今日 → 事项」点击「同步到事项」（及历史事项转日期后选择同步）时，若已配置且开启联动，自动将事项（标题、备注、日期、具体时刻、完成状态）与独立待删除队列 `pendingGoogleTaskDeletions` 同步至 Google Tasks；未授权 Mac 提醒事项时也可独立点击「同步 Google Tasks」。
+- 隔离自测补充覆盖 payload 构造、`dueDay`/`timeText` 格式、`pendingGoogleTaskDeletions` 入队与清理；`build.sh` Universal 2（`1.6.14` build `32`）构建、`codesign`、`SelfTest`、`CalendarSemanticsTests` 与 `TaskLunchMigrationTests` 全部通过。真实 Google Apps Script 云端端到端请求待用户部署脚本后在界面点「测试连接」验证。
 
 ## 2026-11-26：1.6.13 任务编辑隐藏序号
 

@@ -13,6 +13,7 @@ final class AppStore: ObservableObject {
     @Published private(set) var focusRecords: [FocusRecord] = []
     @Published private(set) var pendingCalendarDeletions: [PendingCalendarDeletion] = []
     @Published private(set) var pendingReminderDeletions: [PendingReminderDeletion] = []
+    @Published private(set) var pendingGoogleTaskDeletions: [UUID] = []
     @Published private(set) var dataLoadError: String?
 
     @Published var selectedDate: Date = Date().startOfDay
@@ -274,6 +275,9 @@ final class AppStore: ObservableObject {
         guard !ids.isEmpty else { return }
         for item in reminderItems where ids.contains(item.id) {
             removeReminderNotification(item.id)
+            if item.googleTaskSyncedAt != nil, !pendingGoogleTaskDeletions.contains(item.id) {
+                pendingGoogleTaskDeletions.append(item.id)
+            }
             if item.reminderCalendarItemIdentifier != nil || item.reminderCalendarItemExternalIdentifier != nil || item.reminderListIdentifier != nil,
                !pendingReminderDeletions.contains(where: { $0.taskID == item.id }) {
                 pendingReminderDeletions.append(PendingReminderDeletion(
@@ -356,6 +360,16 @@ final class AppStore: ObservableObject {
 
     func finishReminderDeletion(taskID: UUID) {
         pendingReminderDeletions.removeAll { $0.taskID == taskID }
+        save()
+    }
+
+    func markReminderGoogleTasksSynced(ids: Set<UUID>, deletedIDs: Set<UUID>, at date: Date) {
+        for index in reminderItems.indices where ids.contains(reminderItems[index].id) {
+            reminderItems[index].googleTaskSyncedAt = date
+        }
+        if !deletedIDs.isEmpty {
+            pendingGoogleTaskDeletions.removeAll { deletedIDs.contains($0) }
+        }
         save()
     }
 
@@ -622,6 +636,7 @@ final class AppStore: ObservableObject {
             focusRecords = decoded.focusRecords
             pendingCalendarDeletions = decoded.pendingCalendarDeletions
             pendingReminderDeletions = decoded.pendingReminderDeletions
+            pendingGoogleTaskDeletions = decoded.pendingGoogleTaskDeletions
             if let snapshot = decoded.timer {
                 remainingSeconds = snapshot.remainingSeconds
                 sessionLength = snapshot.sessionLength
@@ -669,7 +684,8 @@ final class AppStore: ObservableObject {
                 taskID: timerTaskID
             ),
             pendingCalendarDeletions: pendingCalendarDeletions,
-            pendingReminderDeletions: pendingReminderDeletions
+            pendingReminderDeletions: pendingReminderDeletions,
+            pendingGoogleTaskDeletions: pendingGoogleTaskDeletions
         )
     }
 

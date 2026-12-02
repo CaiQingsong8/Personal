@@ -385,14 +385,19 @@ struct ReminderSyncPanel: View {
 
                 HStack(spacing: 6) {
                     Button {
-                        Task { await reminderSync.importFromReminders(into: store) }
+                        Task {
+                            await reminderSync.importFromReminders(into: store)
+                            if googleTasksSync.isConfigured && googleTasksSync.syncWithReminders {
+                                await googleTasksSync.pullReminders(into: store, importNewItems: true)
+                            }
+                        }
                     } label: {
                         Label("导入事项", systemImage: "arrow.down.to.line")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(reminderSync.isWorking || !reminderSync.hasSelectedList)
+                    .disabled(reminderSync.isWorking || googleTasksSync.isSyncing || !reminderSync.hasSelectedList)
 
                     Button {
                         Task {
@@ -434,7 +439,14 @@ struct ReminderSyncPanel: View {
                         .disabled(reminderSync.isWorking)
                     }
                     if googleTasksSync.isConfigured {
-                        Button("同步 Google Tasks") {
+                        Button("拉取") {
+                            Task { await googleTasksSync.pullReminders(into: store, importNewItems: true) }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(googleTasksSync.isSyncing)
+
+                        Button("同步 Google") {
                             Task { await googleTasksSync.syncReminders(from: store) }
                         }
                         .buttonStyle(.bordered)

@@ -7,7 +7,7 @@
 
 - 代码仓库：`CaiQingsong8/Personal`
 - 代码分支：`codex/deskflow-calendar-sync`（与 `origin/main` 一致）
-- 基线版本：`1.6.14`（build `32`），最低 macOS 13.0，Universal 2
+- 基线版本：`1.6.15`（build `33`），最低 macOS 13.0，Universal 2
 - 项目目录：`桌面清单`（本地路径 `/Users/apple/Aohua/DeskFlow-dev/桌面清单`）
 - HANDOFF 路径：`桌面清单/HANDOFF.md`
 
@@ -44,6 +44,12 @@
 - 安装包目录：`桌面清单/build/`（含 `v1.6.3`–`v1.6.13` 构建 ZIP，已由 `.gitignore` 忽略）。
 
 ## 历史版本记录
+
+## 2026-12-02：1.6.15 Google Tasks 双向状态同步
+
+- 支持从 Google Tasks 拉回“已完成 / 取消完成”、标题、备注与日期变更，以及直接导入手机端新建的 Google Tasks 事项；基于 `googleTaskRemoteUpdatedAt` 精确版本号与 `localUpdatedAt` 防覆盖与防时钟偏差，合并日期时保留本地具体提醒时刻（如 `14:30`）。
+- 同步改为“先拉后推”，并在应用启动及切回前台（45 秒节流）时自动静默拉取 Google Tasks 完成状态；`validWebhookURL` 同时兼容自动补全直接粘贴的 `AKfycb...` 部署 ID。
+- `SelfTest.swift` 新增 `applyGoogleTaskUpdates` 双向合并、时刻保留与版本号跳过断言。
 
 ## 2026-12-02：1.6.14 事项同步联动 Google Tasks
 

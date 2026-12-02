@@ -363,14 +363,123 @@ final class AppStore: ObservableObject {
         save()
     }
 
-    func markReminderGoogleTasksSynced(ids: Set<UUID>, deletedIDs: Set<UUID>, at date: Date) {
+    func markReminderGoogleTasksSynced(
+        ids: Set<UUID>,
+        deletedIDs: Set<UUID>,
+        remoteUpdatedAtByID: [UUID: String] = [:],
+        at date: Date
+    ) {
         for index in reminderItems.indices where ids.contains(reminderItems[index].id) {
             reminderItems[index].googleTaskSyncedAt = date
+            if let remoteUpdated = remoteUpdatedAtByID[reminderItems[index].id] {
+                reminderItems[index].googleTaskRemoteUpdatedAt = remoteUpdated
+            }
         }
         if !deletedIDs.isEmpty {
             pendingGoogleTaskDeletions.removeAll { deletedIDs.contains($0) }
         }
         save()
+    }
+
+    @discardableResult
+    func applyGoogleTaskUpdates(
+        _ remoteItems: [GoogleTaskPullItem],
+        importNewItems: Bool,
+        at now: Date = Date()
+    ) -> (imported: Int, updated: Int) {
+        var imported = 0
+        var updated = 0
+        var touched = false
+        var blockedIDs = Set(pendingGoogleTaskDeletions).union(pendingReminderDeletions.map(\.taskID))
+        var existingByID: [UUID: Int] = [:]
+        for (index, item) in reminderItems.enumerated() {
+            existingByID[item.id] = index
+        }
+
+        for remote in remoteItems {
+            let parsedID = remote.deskFlowID.flatMap(UUID.init(uuidString:))
+            if let id = parsedID, let index = existingByID[id] {
+                var item = reminderItems[index]
+                if !remote.updatedAt.isEmpty, item.googleTaskRemoteUpdatedAt == remote.updatedAt {
+                    continue
+                }
+                let remoteTime = Self.parseISODate(remote.updatedAt) ?? now
+                let localTime = item.localUpdatedAt ?? item.createdAt
+                let lastSynced = item.googleTaskSyncedAt ?? .distantPast
+                // If edited locally after the last sync, keep local unless remote is strictly newer.
+                if localTime > lastSynced && localTime >= remoteTime {
+                    continue
+                }
+
+                var changed = false
+                let cleanTitle = remote.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleanTitle.isEmpty && item.title != cleanTitle {
+                    item.title = cleanTitle
+                    changed = true
+                }
+                if item.notes != remote.notes {
+                    item.notes = remote.notes
+                    changed = true
+                }
+                if let dueDay = remote.dueDay, let mergedDate = Self.mergeGoogleTaskDay(dueDay, onto: item) {
+                    if item.dueDate != mergedDate {
+                        item.dueDate = mergedDate
+                        changed = true
+                    }
+                }
+                if item.isCompleted != remote.isCompleted {
+                    item.isCompleted = remote.isCompleted
+                    item.completedAt = remote.isCompleted ? (Self.parseISODate(remote.completedAt ?? "") ?? remoteTime) : nil
+                    changed = true
+                }
+
+                item.googleTaskSyncedAt = now
+                if !remote.updatedAt.isEmpty {
+                    item.googleTaskRemoteUpdatedAt = remote.updatedAt
+                }
+                touched = true
+                if changed {
+                    item.localUpdatedAt = remoteTime
+                    reminderItems[index] = item
+                    updateReminderNotification(item)
+                    updated += 1
+                } else {
+                    reminderItems[index] = item
+                }
+                continue
+            }
+
+            guard importNewItems else { continue }
+            let cleanTitle = remote.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanTitle.isEmpty else { continue }
+            let itemID = parsedID ?? UUID()
+            guard blockedIDs.insert(itemID).inserted, existingByID[itemID] == nil else { continue }
+
+            let dueDate = remote.dueDay.flatMap { Self.googleDayFormatter.date(from: $0)?.startOfDay } ?? now.startOfDay
+            let remoteTime = Self.parseISODate(remote.updatedAt) ?? now
+            let newItem = ReminderItem(
+                id: itemID,
+                title: cleanTitle,
+                notes: remote.notes,
+                dueDate: dueDate,
+                isCompleted: remote.isCompleted,
+                createdAt: remoteTime,
+                completedAt: remote.isCompleted ? (Self.parseISODate(remote.completedAt ?? "") ?? remoteTime) : nil,
+                hasSpecificTime: false,
+                googleTaskSyncedAt: now,
+                googleTaskRemoteUpdatedAt: remote.updatedAt.isEmpty ? nil : remote.updatedAt,
+                localUpdatedAt: remoteTime
+            )
+            reminderItems.append(newItem)
+            existingByID[itemID] = reminderItems.count - 1
+            imported += 1
+            touched = true
+        }
+
+        if touched {
+            save()
+        }
+        return (imported, updated)
     }
 
     func applyReminderItems(_ items: [ReminderItem]) {
@@ -732,5 +841,38 @@ final class AppStore: ObservableObject {
 
     private static func csvField(_ value: String) -> String {
         "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\""
+    }
+
+    private static let googleDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private static let isoWithFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let isoBasic: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static func parseISODate(_ value: String) -> Date? {
+        guard !value.isEmpty else { return nil }
+        return isoWithFractional.date(from: value) ?? isoBasic.date(from: value)
+    }
+
+    private static func mergeGoogleTaskDay(_ dueDay: String, onto item: ReminderItem) -> Date? {
+        guard let day = googleDayFormatter.date(from: dueDay)?.startOfDay else { return nil }
+        guard item.hasSpecificTime == true else { return day }
+        let calendar = Calendar.current
+        let hm = calendar.dateComponents([.hour, .minute], from: item.dueDate)
+        return calendar.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: day) ?? day
     }
 }

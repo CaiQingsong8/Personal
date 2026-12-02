@@ -81,13 +81,15 @@ struct ReminderItem: Identifiable, Codable, Hashable {
     var reminderListIdentifier: String?
     var reminderSyncedAt: Date?
     var googleTaskSyncedAt: Date?
+    var googleTaskRemoteUpdatedAt: String?
     var localUpdatedAt: Date?
 
     init(id: UUID = UUID(), title: String, notes: String = "", dueDate: Date,
          isCompleted: Bool = false, createdAt: Date = Date(), completedAt: Date? = nil,
          hasSpecificTime: Bool? = nil, reminderCalendarItemIdentifier: String? = nil,
          reminderCalendarItemExternalIdentifier: String? = nil, reminderListIdentifier: String? = nil,
-         reminderSyncedAt: Date? = nil, googleTaskSyncedAt: Date? = nil, localUpdatedAt: Date? = nil) {
+         reminderSyncedAt: Date? = nil, googleTaskSyncedAt: Date? = nil,
+         googleTaskRemoteUpdatedAt: String? = nil, localUpdatedAt: Date? = nil) {
         self.id = id
         self.title = title
         self.notes = notes
@@ -101,6 +103,7 @@ struct ReminderItem: Identifiable, Codable, Hashable {
         self.reminderListIdentifier = reminderListIdentifier
         self.reminderSyncedAt = reminderSyncedAt
         self.googleTaskSyncedAt = googleTaskSyncedAt
+        self.googleTaskRemoteUpdatedAt = googleTaskRemoteUpdatedAt
         self.localUpdatedAt = localUpdatedAt
     }
 
@@ -119,6 +122,16 @@ struct ReminderItem: Identifiable, Codable, Hashable {
         reminderSyncedAt = legacy.reminderSyncedAt
         localUpdatedAt = legacy.localUpdatedAt
     }
+}
+
+struct GoogleTaskPullItem: Codable, Equatable {
+    let deskFlowID: String?
+    let title: String
+    let notes: String
+    let dueDay: String?
+    let isCompleted: Bool
+    let updatedAt: String
+    let completedAt: String?
 }
 
 struct LegacyTodoItem: Codable {

@@ -321,6 +321,56 @@ struct DeskFlowSelfTest {
         store.markReminderGoogleTasksSynced(ids: [], deletedIDs: [syncedReminder.id], at: day)
         precondition(store.pendingGoogleTaskDeletions.isEmpty)
 
+        // Remote completion in Google Tasks must mark local reminder completed while preserving 14:30 time.
+        var remoteItem = syncedReminder
+        remoteItem.localUpdatedAt = day
+        store.applyReminderItems([remoteItem])
+        store.markReminderGoogleTasksSynced(
+            ids: [remoteItem.id],
+            deletedIDs: [],
+            remoteUpdatedAtByID: [remoteItem.id: "2026-10-22T06:30:00.000Z"],
+            at: day.addingTimeInterval(60)
+        )
+        let skippedResult = store.applyGoogleTaskUpdates([
+            GoogleTaskPullItem(
+                deskFlowID: remoteItem.id.uuidString,
+                title: "不应覆盖",
+                notes: "",
+                dueDay: "2026-10-22",
+                isCompleted: true,
+                updatedAt: "2026-10-22T06:30:00.000Z",
+                completedAt: nil
+            )
+        ], importNewItems: false, at: day.addingTimeInterval(120))
+        precondition(skippedResult.updated == 0 && !store.reminderItems[0].isCompleted)
+
+        let pullResult = store.applyGoogleTaskUpdates([
+            GoogleTaskPullItem(
+                deskFlowID: remoteItem.id.uuidString,
+                title: "Google Tasks 对账",
+                notes: "核对银行回单",
+                dueDay: "2026-10-23",
+                isCompleted: true,
+                updatedAt: "2026-10-22T07:00:00.000Z",
+                completedAt: "2026-10-22T07:00:00.000Z"
+            ),
+            GoogleTaskPullItem(
+                deskFlowID: nil,
+                title: "手机端新建事项",
+                notes: "来自 Google Tasks",
+                dueDay: "2026-10-24",
+                isCompleted: false,
+                updatedAt: "2026-10-22T07:05:00.000Z",
+                completedAt: nil
+            )
+        ], importNewItems: true, at: day.addingTimeInterval(180))
+        precondition(pullResult.updated == 1 && pullResult.imported == 1)
+        precondition(store.reminderItems[0].isCompleted == true)
+        precondition(Calendar.current.component(.hour, from: store.reminderItems[0].dueDate) == 14)
+        precondition(Calendar.current.component(.minute, from: store.reminderItems[0].dueDate) == 30)
+        precondition(Calendar.current.component(.day, from: store.reminderItems[0].dueDate) == 23)
+        precondition(store.reminderItems.contains { $0.title == "手机端新建事项" })
+
         print("SELF_TEST_OK tasks=\(persisted.tasks.count) reminders=\(persisted.reminderItems.count) focusRecords=\(persisted.focusRecords.count) data=\(store.dataFile.path)")
     }
 }

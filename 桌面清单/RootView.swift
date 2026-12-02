@@ -2,9 +2,11 @@ import AppKit
 import SwiftUI
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var windowManager: WindowManager
     @EnvironmentObject private var calendarSync: CalendarSyncService
+    @EnvironmentObject private var googleTasksSync: GoogleTasksWebhookService
     @State private var showDataMenu = false
 
     var body: some View {
@@ -46,6 +48,14 @@ struct RootView: View {
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         }
         .padding(7)
+        .onAppear {
+            googleTasksSync.pullIfNeededOnActivate(into: store)
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                googleTasksSync.pullIfNeededOnActivate(into: store)
+            }
+        }
     }
 
     private var header: some View {
@@ -181,14 +191,20 @@ struct DataMenuView: View {
 
                 Toggle("“同步到事项”时自动同步到 Google Tasks", isOn: $googleTasksSync.syncWithReminders)
                     .font(.caption)
+                Toggle("打开或切回窗口时自动拉取已完成状态", isOn: $googleTasksSync.autoPullOnActivate)
+                    .font(.caption)
 
-                HStack(spacing: 8) {
-                    Button("复制云端脚本") { googleTasksSync.copyAppsScriptToPasteboard() }
-                    Button("测试连接") {
+                HStack(spacing: 6) {
+                    Button("复制脚本") { googleTasksSync.copyAppsScriptToPasteboard() }
+                    Button("测试") {
                         Task { await googleTasksSync.testConnection() }
                     }
                     .disabled(!googleTasksSync.isConfigured || googleTasksSync.isSyncing)
-                    Button("立即同步") {
+                    Button("拉取") {
+                        Task { await googleTasksSync.pullReminders(into: store, importNewItems: true) }
+                    }
+                    .disabled(!googleTasksSync.isConfigured || googleTasksSync.isSyncing)
+                    Button("同步") {
                         Task { await googleTasksSync.syncReminders(from: store) }
                     }
                     .disabled(!googleTasksSync.isConfigured || googleTasksSync.isSyncing)

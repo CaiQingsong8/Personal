@@ -26,6 +26,8 @@ private struct GoogleTaskWebhookResponse: Decodable {
     let updated: Int?
     let deleted: Int?
     let listTitle: String?
+    let syncedVersions: [String: String]?
+    let remoteItems: [GoogleTaskPullItem]?
 }
 
 @MainActor
@@ -52,14 +54,22 @@ final class GoogleTasksWebhookService: ObservableObject {
             UserDefaults.standard.set(syncWithReminders, forKey: Self.syncWithRemindersKey)
         }
     }
+    @Published var autoPullOnActivate: Bool {
+        didSet {
+            UserDefaults.standard.set(autoPullOnActivate, forKey: Self.autoPullKey)
+        }
+    }
 
     @Published private(set) var isSyncing = false
     @Published private(set) var statusMessage = ""
 
+    private var lastAutoPullAt: Date?
+    private static let autoPullCooldown: TimeInterval = 45
     private static let webhookURLKey = "DeskFlowGoogleTasksWebhookURL"
     private static let webhookSecretKey = "DeskFlowGoogleTasksWebhookSecret"
     private static let taskListNameKey = "DeskFlowGoogleTasksListName"
     private static let syncWithRemindersKey = "DeskFlowGoogleTasksSyncWithReminders"
+    private static let autoPullKey = "DeskFlowGoogleTasksAutoPull"
 
     private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -92,12 +102,23 @@ final class GoogleTasksWebhookService: ObservableObject {
         } else {
             syncWithReminders = UserDefaults.standard.bool(forKey: Self.syncWithRemindersKey)
         }
+        if UserDefaults.standard.object(forKey: Self.autoPullKey) == nil {
+            autoPullOnActivate = true
+        } else {
+            autoPullOnActivate = UserDefaults.standard.bool(forKey: Self.autoPullKey)
+        }
     }
 
     var validWebhookURL: URL? {
         let trimmed = webhookURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let url = URL(string: trimmed),
+        guard !trimmed.isEmpty else { return nil }
+        if !trimmed.contains("://"),
+           !trimmed.contains("/"),
+           trimmed.hasPrefix("AKfycb"),
+           trimmed.count >= 20 {
+            return URL(string: "https://script.google.com/macros/s/\(trimmed)/exec")
+        }
+        guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),
               let host = url.host, !host.isEmpty else {
             return nil
@@ -174,6 +195,47 @@ final class GoogleTasksWebhookService: ObservableObject {
         }
     }
 
+    func pullIfNeededOnActivate(into appStore: AppStore) {
+        guard isConfigured, autoPullOnActivate, !isSyncing else { return }
+        let now = Date()
+        if let lastAutoPullAt, now.timeIntervalSince(lastAutoPullAt) < Self.autoPullCooldown {
+            return
+        }
+        lastAutoPullAt = now
+        Task {
+            await pullReminders(into: appStore, importNewItems: false, silent: true)
+        }
+    }
+
+    @discardableResult
+    func pullReminders(into appStore: AppStore, importNewItems: Bool = true, silent: Bool = false) async -> Bool {
+        guard !isSyncing else {
+            if !silent { statusMessage = "Google Tasks 同步正在进行，请稍后重试" }
+            return false
+        }
+        guard let url = validWebhookURL else {
+            if !silent { statusMessage = "请先在右上角 … 填写 Google Tasks 脚本地址" }
+            return false
+        }
+
+        isSyncing = true
+        defer { isSyncing = false }
+        if !silent { statusMessage = "正在从 Google Tasks 拉取状态…" }
+
+        do {
+            let result = try await performPull(into: appStore, url: url, importNewItems: importNewItems)
+            lastAutoPullAt = Date()
+            if !silent || result.updated > 0 || result.imported > 0 {
+                let listLabel = result.listTitle ?? "Google Tasks"
+                statusMessage = "已从“\(listLabel)”同步：新增 \(result.imported)，更新 \(result.updated)"
+            }
+            return true
+        } catch {
+            if !silent { statusMessage = "Google Tasks 拉取失败：\(error.localizedDescription)" }
+            return false
+        }
+    }
+
     @discardableResult
     func syncReminders(from appStore: AppStore, itemIDs: Set<UUID>? = nil) async -> Bool {
         guard !isSyncing else {
@@ -187,7 +249,15 @@ final class GoogleTasksWebhookService: ObservableObject {
 
         isSyncing = true
         defer { isSyncing = false }
-        statusMessage = "正在同步事项到 Google Tasks…"
+        statusMessage = "正在与 Google Tasks 双向对齐…"
+
+        var pulledSummary = ""
+        if itemIDs == nil {
+            if let pullResult = try? await performPull(into: appStore, url: url, importNewItems: false),
+               pullResult.updated > 0 {
+                pulledSummary = "，拉回更新 \(pullResult.updated)"
+            }
+        }
 
         let now = Date()
         let payload = Self.makeSyncPayload(
@@ -203,9 +273,21 @@ final class GoogleTasksWebhookService: ObservableObject {
 
         do {
             let response = try await send(payload, to: url)
-            appStore.markReminderGoogleTasksSynced(ids: syncedIDs, deletedIDs: deletedIDs, at: now)
+            var remoteUpdatedByID: [UUID: String] = [:]
+            for (rawID, version) in response.syncedVersions ?? [:] {
+                if let uuid = UUID(uuidString: rawID) {
+                    remoteUpdatedByID[uuid] = version
+                }
+            }
+            appStore.markReminderGoogleTasksSynced(
+                ids: syncedIDs,
+                deletedIDs: deletedIDs,
+                remoteUpdatedAtByID: remoteUpdatedByID,
+                at: now
+            )
+            lastAutoPullAt = Date()
             let listLabel = response.listTitle ?? "Google Tasks"
-            statusMessage = "已同步至“\(listLabel)”：新增 \(response.created ?? 0)，更新 \(response.updated ?? 0)，删除 \(response.deleted ?? 0)"
+            statusMessage = "已同步至“\(listLabel)”：新增 \(response.created ?? 0)，更新 \(response.updated ?? 0)，删除 \(response.deleted ?? 0)\(pulledSummary)"
             return true
         } catch {
             statusMessage = "Google Tasks 同步失败：\(error.localizedDescription)"
@@ -216,7 +298,27 @@ final class GoogleTasksWebhookService: ObservableObject {
     func copyAppsScriptToPasteboard() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(Self.appsScriptTemplate, forType: .string)
-        statusMessage = "已复制 Google Apps Script 脚本到剪贴板"
+        statusMessage = "已复制最新版 Google Apps Script 脚本到剪贴板"
+    }
+
+    private func performPull(
+        into appStore: AppStore,
+        url: URL,
+        importNewItems: Bool
+    ) async throws -> (imported: Int, updated: Int, listTitle: String?) {
+        let payload = GoogleTaskSyncPayload(
+            secret: webhookSecret.trimmingCharacters(in: .whitespacesAndNewlines),
+            action: "pull",
+            taskListName: taskListName.trimmingCharacters(in: .whitespacesAndNewlines),
+            items: [],
+            deletedIDs: []
+        )
+        let response = try await send(payload, to: url)
+        guard let remoteItems = response.remoteItems else {
+            return (0, 0, response.listTitle)
+        }
+        let merged = appStore.applyGoogleTaskUpdates(remoteItems, importNewItems: importNewItems)
+        return (merged.imported, merged.updated, response.listTitle)
     }
 
     private func send(_ payload: GoogleTaskSyncPayload, to url: URL) async throws -> GoogleTaskWebhookResponse {
@@ -260,8 +362,8 @@ final class GoogleTasksWebhookService: ObservableObject {
     }
 
     static let appsScriptTemplate = #"""
-// 桌面清单（DeskFlow）事项 → Google Tasks 云端同步脚本
-// 使用前请先在左侧「服务 +」添加：Google Tasks API
+// 桌面清单（DeskFlow）事项 ↔ Google Tasks 双向同步脚本（v2）
+// 使用前请先在左侧「服务 +」添加：Tasks API（标识符为 Tasks）
 // 建议修改下方口令（与桌面清单里的口令保持一致；两边都留空则不校验）
 const SCRIPT_SECRET = '';
 
@@ -277,6 +379,13 @@ function doPost(e) {
     if (payload.action === 'ping') {
       return jsonOut_({ ok: true, listTitle: list.title });
     }
+    if (payload.action === 'pull') {
+      return jsonOut_({
+        ok: true,
+        listTitle: list.title,
+        remoteItems: exportRemoteItems_(list.id)
+      });
+    }
 
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(15000)) {
@@ -288,6 +397,7 @@ function doPost(e) {
       let created = 0;
       let updated = 0;
       let deleted = 0;
+      const syncedVersions = {};
 
       (payload.items || []).forEach(item => {
         const notesParts = [];
@@ -307,7 +417,8 @@ function doPost(e) {
             status: targetStatus
           };
           if (item.isCompleted && item.completedAt) resource.completed = item.completedAt;
-          Tasks.Tasks.insert(resource, list.id);
+          const inserted = Tasks.Tasks.insert(resource, list.id);
+          if (inserted && inserted.updated) syncedVersions[item.id] = inserted.updated;
           created += 1;
         } else {
           const existingDueDay = (existing.due || '').slice(0, 10);
@@ -323,8 +434,11 @@ function doPost(e) {
               status: targetStatus,
               completed: item.isCompleted ? (item.completedAt || existing.completed || new Date().toISOString()) : null
             };
-            Tasks.Tasks.patch(patch, list.id, existing.id);
+            const patched = Tasks.Tasks.patch(patch, list.id, existing.id);
+            if (patched && patched.updated) syncedVersions[item.id] = patched.updated;
             updated += 1;
+          } else if (existing.updated) {
+            syncedVersions[item.id] = existing.updated;
           }
         }
       });
@@ -337,7 +451,7 @@ function doPost(e) {
         }
       });
 
-      return jsonOut_({ ok: true, created, updated, deleted, listTitle: list.title });
+      return jsonOut_({ ok: true, created, updated, deleted, listTitle: list.title, syncedVersions });
     } finally {
       lock.releaseLock();
     }
@@ -356,8 +470,8 @@ function resolveTaskList_(name) {
   return Tasks.Tasklists.insert({ title: name });
 }
 
-function loadTasksByDeskFlowId_(taskListId) {
-  const map = new Map();
+function listAllTasks_(taskListId) {
+  const all = [];
   let pageToken = null;
   do {
     const resp = Tasks.Tasks.list(taskListId, {
@@ -366,13 +480,40 @@ function loadTasksByDeskFlowId_(taskListId) {
       maxResults: 100,
       pageToken: pageToken || undefined
     });
-    (resp.items || []).forEach(t => {
-      const m = (t.notes || '').match(/\[DeskFlowID:([^\]]+)\]/);
-      if (m) map.set(m[1], t);
-    });
+    (resp.items || []).forEach(t => all.push(t));
     pageToken = resp.nextPageToken;
   } while (pageToken);
+  return all;
+}
+
+function loadTasksByDeskFlowId_(taskListId) {
+  const map = new Map();
+  listAllTasks_(taskListId).forEach(t => {
+    const m = (t.notes || '').match(/\[DeskFlowID:([^\]]+)\]/);
+    if (m) map.set(m[1], t);
+  });
   return map;
+}
+
+function exportRemoteItems_(taskListId) {
+  return listAllTasks_(taskListId).map(t => {
+    const rawNotes = String(t.notes || '');
+    const idMatch = rawNotes.match(/\[DeskFlowID:([^\]]+)\]/);
+    const cleanedLines = rawNotes
+      .replace(/\r/g, '')
+      .split('\n')
+      .filter(line => !/^\[DeskFlowID:[^\]]+\]$/.test(line.trim()))
+      .filter((line, idx) => !(idx === 0 && /^时间：\d{2}:\d{2}$/.test(line.trim())));
+    return {
+      deskFlowID: idMatch ? idMatch[1] : null,
+      title: String(t.title || ''),
+      notes: cleanedLines.join('\n').trim(),
+      dueDay: t.due ? String(t.due).slice(0, 10) : null,
+      isCompleted: t.status === 'completed',
+      updatedAt: String(t.updated || ''),
+      completedAt: t.completed ? String(t.completed) : null
+    };
+  });
 }
 
 function jsonOut_(obj) {
